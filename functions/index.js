@@ -692,3 +692,13 @@ require("./card-room-functions").playCard;
 exports.addCardBots = cardRooms.addCardBots;
 
 exports.removeCardBots = cardRooms.removeCardBots;
+// Milestone 6.2 - Bot task scheduler
+
+exports.scheduleCardBotTurn =
+cardRooms.scheduleCardBotTurn;
+
+exports.executeCardBotTurn =
+cardRooms.executeCardBotTurn;
+
+exports.recoverStalledCardBotTurns =
+cardRooms.recoverStalledCardBotTurns;

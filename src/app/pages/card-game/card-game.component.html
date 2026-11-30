@@ -314,13 +314,10 @@
 
       </ng-container>
 
-      <p class="bot-management-notice"
-      *ngIf="hasBots">
-
-      Bot gameplay is coming soon.
-      Remove bots to start a four-human game.
-
-      </p>
+      <div *ngIf="hasBots" class="bot-gameplay-notice">
+        Bots will automatically submit predictions and play
+        cards when it is their turn.
+      </div>
 
       <p class="bot-management-description"
       *ngIf="!isHost && emptySeatCount > 0">

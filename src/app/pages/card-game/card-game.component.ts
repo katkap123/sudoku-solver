@@ -663,9 +663,7 @@ export class CardGameComponent implements OnDestroy {
   }
 
   get canStart(): boolean {
-    if (this.hasBots) {
-      return false;
-    }
+
     return this.isHost &&
       this.room?.status === 'waiting' &&
       this.playerCount === 4 &&
@@ -828,8 +826,7 @@ export class CardGameComponent implements OnDestroy {
     ) {
       return [];
     }
-
-    return this.hand.cards ?? [];
+    return this.sortCards(this.hand.cards ?? []);
   }
 
   // ------------------------------------------------
@@ -1390,6 +1387,38 @@ export class CardGameComponent implements OnDestroy {
       }
       
     );
+  }
+
+  private sortCards<T extends {
+    suit: string;
+    rank: string;
+  }>(cards: T[]): T[] {
+  
+    const suitOrder: Record<string, number> = {
+      H: 0,
+      S: 1,
+      D: 2,
+      C: 3
+    };
+  
+    const rankOrder = [
+      'A', 'K', 'Q', 'J', '10',
+      '9', '8', '7', '6', '5',
+      '4', '3', '2'
+    ];
+  
+    return [...cards].sort((a, b) => {
+  
+      const suitDifference =
+        suitOrder[a.suit] - suitOrder[b.suit];
+  
+      if (suitDifference !== 0) {
+        return suitDifference;
+      }
+  
+      return rankOrder.indexOf(a.rank) -
+             rankOrder.indexOf(b.rank);
+    });
   }
 
   private disconnect(): void {
