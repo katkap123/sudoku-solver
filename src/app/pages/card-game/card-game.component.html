@@ -219,6 +219,118 @@
 
       </div>
 
+      <!-- ========================================
+     MILESTONE 6 - BOT PLAYER MANAGEMENT
+     ======================================== -->
+
+      <div class="bot-management-panel"
+      *ngIf="room?.status === 'waiting'">
+
+      <div class="bot-management-header">
+
+      <h3>🤖 Play with Bots</h3>
+
+      <span class="bot-count-badge">
+      {{ botCount }} Bots
+      </span>
+
+      </div>
+
+      <p class="bot-management-description">
+      Fill empty seats with computer-controlled players.
+      </p>
+
+      <div class="bot-seat-summary">
+
+      <div class="bot-seat-stat">
+      <span>👤 Human Players</span>
+      <strong>{{ humanCount }}</strong>
+      </div>
+
+      <div class="bot-seat-stat">
+      <span>🤖 Bots</span>
+      <strong>{{ botCount }}</strong>
+      </div>
+
+      <div class="bot-seat-stat">
+      <span>Empty Seats</span>
+      <strong>{{ emptySeatCount }}</strong>
+      </div>
+
+      </div>
+
+      <ng-container *ngIf="isHost">
+
+      <div class="bot-difficulty-control"
+          *ngIf="emptySeatCount > 0">
+
+      <label for="botDifficulty">
+        Bot Difficulty
+      </label>
+
+      <select
+        id="botDifficulty"
+        [(ngModel)]="selectedBotDifficulty"
+        [disabled]="busy">
+
+        <option
+          *ngFor="let difficulty of botDifficulties"
+          [ngValue]="difficulty.value">
+
+          {{ difficulty.label }}
+
+        </option>
+
+      </select>
+
+      </div>
+
+      <div class="bot-management-actions">
+
+      <button
+        *ngIf="emptySeatCount > 0"
+        type="button"
+        class="add-bots-button"
+        [disabled]="!canAddBots"
+        (click)="addBots()">
+
+        🤖 Add {{ emptySeatCount }}
+        {{ emptySeatCount === 1 ? 'Bot' : 'Bots' }}
+
+      </button>
+
+      <button
+        *ngIf="hasBots"
+        type="button"
+        class="remove-bots-button"
+        [disabled]="!canRemoveBots"
+        (click)="removeBots()">
+
+        Remove All Bots
+
+      </button>
+
+      </div>
+
+      </ng-container>
+
+      <p class="bot-management-notice"
+      *ngIf="hasBots">
+
+      Bot gameplay is coming soon.
+      Remove bots to start a four-human game.
+
+      </p>
+
+      <p class="bot-management-description"
+      *ngIf="!isHost && emptySeatCount > 0">
+
+      The host can fill empty seats with bots.
+
+      </p>
+
+      </div>
+
       <!-- DEAL FIRST ROUND -->
 
       <div *ngIf="isReady" class="deal-panel">

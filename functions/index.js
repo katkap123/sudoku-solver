@@ -688,4 +688,7 @@ exports.checkCardGameState =
 exports.recoverCardGameState =
   require("./card-room-functions").recoverCardGameState;
 exports.playCard =
-  require("./card-room-functions").playCard;
+require("./card-room-functions").playCard;
+exports.addCardBots = cardRooms.addCardBots;
+
+exports.removeCardBots = cardRooms.removeCardBots;

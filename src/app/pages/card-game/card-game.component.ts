@@ -15,7 +15,8 @@ import {
   CardRoom,
   PrivateCardHand,
   PlayingCard,
-  CardPlay
+  CardPlay,
+  BotDifficulty
 } from '../../services/card-game.service';
 
 @Component({
@@ -35,6 +36,23 @@ export class CardGameComponent implements OnDestroy {
   readonly maxRounds = 13;
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly ngZone = inject(NgZone);
+
+  // ========================================
+  // MILESTONE 6 - BOT PLAYER MANAGEMENT
+  // ========================================
+
+  readonly maxPlayers = 4;
+
+  selectedBotDifficulty: BotDifficulty = 'medium';
+
+  readonly botDifficulties: {
+    value: BotDifficulty;
+    label: string;
+  }[] = [
+    { value: 'easy', label: 'Easy' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'hard', label: 'Hard' }
+  ];
 
   readonly trickCelebrationDurationMs = 4000;
 
@@ -152,6 +170,131 @@ export class CardGameComponent implements OnDestroy {
 
   get scorecardPlayerIds(): string[] {
     return this.room?.playerOrder || [];
+  }
+
+  get botCount(): number {
+    return Object.values(
+      this.room?.players ?? {}
+    ).filter(
+      player => player.isBot === true
+    ).length;
+  }
+  
+  get humanCount(): number {
+    return Object.values(
+      this.room?.players ?? {}
+    ).filter(
+      player => player.isBot !== true
+    ).length;
+  }
+  
+  get emptySeatCount(): number {
+    return Math.max(
+      0,
+      this.maxPlayers - this.playerCount
+    );
+  }
+  
+  get hasBots(): boolean {
+    return this.botCount > 0;
+  }
+  
+  get canAddBots(): boolean {
+    return (
+      !!this.room &&
+      this.room.status === 'waiting' &&
+      this.isHost &&
+      !this.busy &&
+      this.emptySeatCount > 0
+    );
+  }
+  
+  get canRemoveBots(): boolean {
+    return (
+      !!this.room &&
+      this.room.status === 'waiting' &&
+      this.isHost &&
+      !this.busy &&
+      this.hasBots
+    );
+  }
+  
+  isBotPlayer(uid: string): boolean {
+    return this.room?.players?.[uid]?.isBot === true;
+  }
+  
+  getBotDifficulty(uid: string): string {
+    const difficulty =
+      this.room?.players?.[uid]?.botDifficulty;
+  
+    if (!difficulty) {
+      return '';
+    }
+  
+    return difficulty.charAt(0).toUpperCase() +
+      difficulty.slice(1);
+  }
+
+  async addBots(): Promise<void> {
+
+    if (!this.canAddBots || !this.room) {
+      return;
+    }
+  
+    this.busy = true;
+    this.error = '';
+  
+    try {
+  
+      await this.game.addBots(
+        this.room.code,
+        this.selectedBotDifficulty
+      );
+  
+      // Existing Firebase room listener will
+      // automatically update the player list.
+  
+    } catch (error: any) {
+  
+      this.error =
+        error?.message ||
+        'Unable to add bots. Please try again.';
+  
+    } finally {
+  
+      this.busy = false;
+      this.cdr.markForCheck();
+  
+    }
+  }
+  
+  async removeBots(): Promise<void> {
+  
+    if (!this.canRemoveBots || !this.room) {
+      return;
+    }
+  
+    this.busy = true;
+    this.error = '';
+  
+    try {
+  
+      await this.game.removeBots(
+        this.room.code
+      );
+  
+    } catch (error: any) {
+  
+      this.error =
+        error?.message ||
+        'Unable to remove bots. Please try again.';
+  
+    } finally {
+  
+      this.busy = false;
+      this.cdr.markForCheck();
+  
+    }
   }
 
   getHistoricalRoundScore(
@@ -520,6 +663,9 @@ export class CardGameComponent implements OnDestroy {
   }
 
   get canStart(): boolean {
+    if (this.hasBots) {
+      return false;
+    }
     return this.isHost &&
       this.room?.status === 'waiting' &&
       this.playerCount === 4 &&

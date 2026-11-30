@@ -360,6 +360,10 @@ exports.joinCardRoom = onCall(
 // START CARD GAME
 // --------------------------------------------------
 
+// --------------------------------------------------
+// START CARD GAME
+// --------------------------------------------------
+
 exports.startCardGame = onCall(
   { region: REGION },
   async (request) => {
@@ -393,8 +397,22 @@ exports.startCardGame = onCall(
         );
       }
 
-      const ids =
-        Object.keys(initialRoom.players || {});
+      // Temporary restriction until bot gameplay
+      // is implemented.
+      const hasBots = Object.values(
+        initialRoom.players || {}
+      ).some(player => player.isBot === true);
+
+      if (hasBots) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Bot gameplay is not available yet."
+        );
+      }
+
+      const ids = Object.keys(
+        initialRoom.players || {}
+      );
 
       if (ids.length !== MAX_PLAYERS) {
         throw new HttpsError(
@@ -419,13 +437,23 @@ exports.startCardGame = onCall(
             return undefined;
           }
 
-          const currentIds =
-            Object.keys(room.players || {});
+          const currentIds = Object.keys(
+            room.players || {}
+          );
 
           if (
             currentIds.length !== MAX_PLAYERS ||
             currentIds.some(id => !ids.includes(id))
           ) {
+            return undefined;
+          }
+
+          // Recheck bot presence inside transaction.
+          const currentHasBots = Object.values(
+            room.players || {}
+          ).some(player => player.isBot === true);
+
+          if (currentHasBots) {
             return undefined;
           }
 
@@ -468,6 +496,10 @@ exports.startCardGame = onCall(
 // LEAVE CARD ROOM
 // --------------------------------------------------
 
+// --------------------------------------------------
+// LEAVE CARD ROOM
+// --------------------------------------------------
+
 exports.leaveCardRoom = onCall(
   { region: REGION },
   async (request) => {
@@ -497,23 +529,33 @@ exports.leaveCardRoom = onCall(
           }
 
           delete room.players[uid];
+
           playerRemoved = true;
 
-          const remaining = playerIds(room);
+          // Identify remaining human players.
+          const remainingHumanIds = Object.keys(
+            room.players || {}
+          ).filter(
+            id => room.players[id].isBot !== true
+          );
 
-          if (remaining.length === 0) {
+          // Delete the room when no humans remain.
+          // Bots should not keep an empty lobby alive.
+          if (remainingHumanIds.length === 0) {
             return null;
           }
 
+          // Transfer ownership only to another human.
           if (room.hostId === uid) {
-            remaining.sort(
+
+            remainingHumanIds.sort(
               (a, b) =>
                 (room.players[a].joinedAt || 0) -
                 (room.players[b].joinedAt || 0) ||
                 a.localeCompare(b)
             );
 
-            room.hostId = remaining[0];
+            room.hostId = remainingHumanIds[0];
           }
 
           room.updatedAt = now;
@@ -2187,3 +2229,315 @@ exports.recoverCardGameState = onCall(
     }
   }
 );
+
+/* ========================================
+   MILESTONE 6 - BOT PLAYER MANAGEMENT
+   ======================================== */
+/* ========================================
+   MILESTONE 6 - BOT PLAYER MANAGEMENT
+   ======================================== */
+
+   const BOT_DIFFICULTIES = [
+    "easy",
+    "medium",
+    "hard"
+  ];
+  
+  // --------------------------------------------------
+  // ADD BOTS TO EMPTY SEATS
+  // --------------------------------------------------
+  
+  exports.addCardBots = onCall(
+    { region: REGION },
+    async (request) => {
+      try {
+  
+        const uid = requireUser(request);
+  
+        const code = validateCode(
+          request.data?.code
+        );
+  
+        const difficulty =
+          request.data?.difficulty ?? "medium";
+  
+        if (!BOT_DIFFICULTIES.includes(difficulty)) {
+          throw new HttpsError(
+            "invalid-argument",
+            "Invalid bot difficulty."
+          );
+        }
+  
+        const ref = db.ref(`cardRooms/${code}`);
+  
+        const now = Date.now();
+  
+        // Validate the room before the transaction.
+        const snapshot = await ref.get();
+        const initialRoom = snapshot.val();
+  
+        if (!initialRoom) {
+          throw new HttpsError(
+            "not-found",
+            "Room not found."
+          );
+        }
+  
+        if (initialRoom.hostId !== uid) {
+          throw new HttpsError(
+            "permission-denied",
+            "Only the host can add bots."
+          );
+        }
+  
+        if (initialRoom.status !== "waiting") {
+          throw new HttpsError(
+            "failed-precondition",
+            "Bots can only be added before the game starts."
+          );
+        }
+  
+        const result = await ref.transaction(
+          room => {
+  
+            if (room === null) {
+              return null;
+            }
+  
+            // Revalidate ownership and status.
+            if (
+              room.hostId !== uid ||
+              room.status !== "waiting"
+            ) {
+              return undefined;
+            }
+  
+            const players = {
+              ...(room.players || {})
+            };
+  
+            const playerCount =
+              Object.keys(players).length;
+  
+            if (
+              playerCount < 1 ||
+              playerCount > MAX_PLAYERS
+            ) {
+              return undefined;
+            }
+  
+            const emptySeats =
+              MAX_PLAYERS - playerCount;
+  
+            // Room is already full.
+            if (emptySeats === 0) {
+              return room;
+            }
+  
+            let added = 0;
+  
+            for (
+              let index = 1;
+              index <= MAX_PLAYERS &&
+              added < emptySeats;
+              index++
+            ) {
+  
+              const botId =
+                `bot_${code}_${index}`;
+  
+              // Avoid duplicate bot IDs.
+              if (players[botId]) {
+                continue;
+              }
+  
+              players[botId] = {
+                uid: botId,
+                name: `Bot ${index}`,
+                joinedAt: now + index,
+                totalScore: 0,
+  
+                isBot: true,
+                botDifficulty: difficulty
+              };
+  
+              added++;
+            }
+  
+            // Ensure all empty seats were filled.
+            if (
+              Object.keys(players).length !==
+              MAX_PLAYERS
+            ) {
+              return undefined;
+            }
+  
+            return {
+              ...room,
+              players,
+              updatedAt: now
+            };
+          },
+          undefined,
+          false
+        );
+  
+        if (
+          !result.committed ||
+          !result.snapshot.exists()
+        ) {
+          throw new HttpsError(
+            "aborted",
+            "Unable to add bots. The room may have changed."
+          );
+        }
+  
+        const room = result.snapshot.val();
+  
+        const players = Object.values(
+          room.players || {}
+        );
+  
+        const botCount = players.filter(
+          player => player.isBot === true
+        ).length;
+  
+        const humanCount =
+          players.length - botCount;
+  
+        return {
+          code,
+          roomCode: code,
+          playerCount: players.length,
+          humanCount,
+          botCount
+        };
+  
+      } catch (error) {
+        normalizeError(error);
+      }
+    }
+  );
+  
+  
+  // --------------------------------------------------
+  // REMOVE ALL BOTS FROM THE LOBBY
+  // --------------------------------------------------
+  
+  exports.removeCardBots = onCall(
+    { region: REGION },
+    async (request) => {
+      try {
+  
+        const uid = requireUser(request);
+  
+        const code = validateCode(
+          request.data?.code
+        );
+  
+        const ref = db.ref(`cardRooms/${code}`);
+  
+        const now = Date.now();
+  
+        const snapshot = await ref.get();
+        const initialRoom = snapshot.val();
+  
+        if (!initialRoom) {
+          throw new HttpsError(
+            "not-found",
+            "Room not found."
+          );
+        }
+  
+        if (initialRoom.hostId !== uid) {
+          throw new HttpsError(
+            "permission-denied",
+            "Only the host can remove bots."
+          );
+        }
+  
+        if (initialRoom.status !== "waiting") {
+          throw new HttpsError(
+            "failed-precondition",
+            "Bots can only be removed before the game starts."
+          );
+        }
+  
+        const result = await ref.transaction(
+          room => {
+  
+            if (room === null) {
+              return null;
+            }
+  
+            if (
+              room.hostId !== uid ||
+              room.status !== "waiting"
+            ) {
+              return undefined;
+            }
+  
+            const players = {
+              ...(room.players || {})
+            };
+  
+            // Remove bots without affecting humans.
+            for (
+              const playerId of Object.keys(players)
+            ) {
+  
+              if (
+                players[playerId].isBot === true
+              ) {
+                delete players[playerId];
+              }
+            }
+  
+            // The host must still exist.
+            if (!players[uid]) {
+              return undefined;
+            }
+  
+            return {
+              ...room,
+              players,
+              updatedAt: now
+            };
+          },
+          undefined,
+          false
+        );
+  
+        if (
+          !result.committed ||
+          !result.snapshot.exists()
+        ) {
+          throw new HttpsError(
+            "aborted",
+            "Unable to remove bots. The room may have changed."
+          );
+        }
+  
+        const room = result.snapshot.val();
+  
+        const players = Object.values(
+          room.players || {}
+        );
+  
+        return {
+          code,
+          roomCode: code,
+          playerCount: players.length,
+          humanCount: players.length,
+          botCount: 0
+        };
+  
+      } catch (error) {
+        normalizeError(error);
+      }
+    }
+  );
+  
+  /* ========================================
+     END OF MILESTONE 6 - BOT PLAYER MANAGEMENT
+     ======================================== */

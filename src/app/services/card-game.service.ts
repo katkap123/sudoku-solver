@@ -25,7 +25,7 @@ import {
 } from 'firebase/database';
 
 import { environment } from '../../environment/environment';
-
+export type BotDifficulty = 'easy' | 'medium' | 'hard';
 // --------------------------------------------------
 // GAME PHASE
 // --------------------------------------------------
@@ -72,6 +72,16 @@ export interface CardPlayer {
   name: string;
   joinedAt: number;
   totalScore: number;
+  isBot?: boolean;
+  botDifficulty?: BotDifficulty;
+}
+
+export interface BotManagementResponse {
+  code: string;
+  roomCode: string;
+  playerCount: number;
+  humanCount: number;
+  botCount: number;
 }
 
 export type CardScoreHistory = Record<
@@ -263,7 +273,7 @@ export interface GameStateCheckResponse {
   code: string;
 
   trickCelebrationEndsAt?: number;
-  
+
   roomStatus: CardRoom['status'];
 
   roomPhase: CardGamePhase;
@@ -730,4 +740,55 @@ export class CardGameService {
       e => error(e.message)
     );
   }
+
+  // ========================================
+// MILESTONE 6 - BOT PLAYER MANAGEMENT
+// ========================================
+
+async addBots(
+  code: string,
+  difficulty: BotDifficulty = 'medium'
+): Promise<BotManagementResponse> {
+
+  const callable = httpsCallable<
+    {
+      code: string;
+      difficulty: BotDifficulty;
+    },
+    BotManagementResponse
+  >(
+    getFunctions(undefined, 'us-central1'),
+    'addCardBots'
+  );
+
+  const result = await callable({
+    code,
+    difficulty
+  });
+
+  return result.data;
 }
+
+async removeBots(
+  code: string
+): Promise<BotManagementResponse> {
+
+  const callable = httpsCallable<
+    {
+      code: string;
+    },
+    BotManagementResponse
+  >(
+    getFunctions(undefined, 'us-central1'),
+    'removeCardBots'
+  );
+
+  const result = await callable({
+    code
+  });
+
+  return result.data;
+}
+}
+
+
